@@ -9,11 +9,14 @@ import {
   type GeneratedPullRequestFields,
   type PullRequestDraftContext
 } from '../../../shared/source-control/ai/generation/pull-request-generation'
+import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import {
   buildBranchNamePrompt,
+  MAX_BRANCH_NAME_WORDS,
   sanitizeBranchSlug,
   type BranchNameWorkContext
 } from '../../../shared/source-control/ai/naming/branch-name-from-work'
+import { getWorktreeNameGitPlatform } from '../../ipc/worktrees/paths/worktree-name-sanitization'
 import {
   cleanGeneratedCommitMessage,
   stripPrefilledReasoningPreamble
@@ -231,7 +234,13 @@ export async function generateBranchName(input: {
   if (!result.success) {
     return result
   }
-  const slug = sanitizeBranchSlug(result.rawOutput)
+  const gitPlatform: NodeJS.Platform =
+    input.target.kind === 'local'
+      ? getWorktreeNameGitPlatform(input.target.cwd, { wslDistro: input.target.wslDistro })
+      : isWindowsAbsolutePathLike(input.target.cwd)
+        ? 'win32'
+        : 'linux'
+  const slug = sanitizeBranchSlug(result.rawOutput, MAX_BRANCH_NAME_WORDS, gitPlatform)
   return slug
     ? { success: true, slug, agentLabel: result.agentLabel }
     : {

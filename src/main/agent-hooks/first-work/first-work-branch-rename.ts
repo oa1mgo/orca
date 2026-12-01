@@ -16,6 +16,7 @@ import {
   computeBranchName,
   getConfiguredBranchPrefix
 } from '../../ipc/worktrees/creation/worktree-branch-name'
+import { getWorktreeNameGitPlatform } from '../../ipc/worktrees/paths/worktree-name-sanitization'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
@@ -245,7 +246,8 @@ async function runAutoRename(
       // Models may echo the configured prefix; strip it before adding the prefix ourselves.
       const slug = stripConfiguredBranchPrefix(
         generated.slug,
-        getConfiguredBranchPrefix(settings, username)
+        getConfiguredBranchPrefix(settings, username),
+        getWorktreeNameGitPlatform(worktreePath, {})
       )
       if (!slug) {
         return stop('no-distinct-name', 'model produced only the configured prefix', true)

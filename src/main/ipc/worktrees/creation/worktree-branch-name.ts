@@ -1,3 +1,4 @@
+import { rewriteBranchLockSuffix } from '../../../../shared/git/branches/branch-name-sanitization'
 import {
   assertBranchPrefixValid,
   getBranchPrefixIssue,
@@ -31,10 +32,7 @@ export function computeValidatedBranchName(
   gitUsername: string | null
 ): string {
   // Git rejects a ref component ending in .lock; only the branch is rewritten so the folder keeps its name.
-  const sanitizedName = sanitizedWorktreeName
-    .split('/')
-    .map((segment) => segment.replace(/-?\.lock$/, '-lock'))
-    .join('/')
+  const sanitizedName = sanitizedWorktreeName.split('/').map(rewriteBranchLockSuffix).join('/')
   const prefix = getConfiguredBranchPrefix(settings, gitUsername)
   if (prefix === null) {
     return sanitizedName

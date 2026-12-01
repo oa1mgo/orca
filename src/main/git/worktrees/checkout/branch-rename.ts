@@ -6,6 +6,7 @@ import {
   resolveEffectiveGitUpstream,
   type GitCommandRunner
 } from '../../../../shared/git/remotes/git-effective-upstream'
+import { foldGitRefNameCase } from '../../refs/resolution/repo-branch-conflict'
 
 export type GitExec = GitCommandRunner
 
@@ -40,7 +41,36 @@ async function localBranchExists(exec: GitExec, branch: string): Promise<boolean
   }
 }
 
-/** Apply compute to suffixed leaves (-2, -3, …), excluding currentBranch from collisions. */
+async function listLocalBranchRefs(exec: GitExec): Promise<string[] | null> {
+  try {
+    const { stdout } = await exec(['for-each-ref', '--format=%(refname)', 'refs/heads/'])
+    return stdout.split(/\r?\n/).filter(Boolean)
+  } catch {
+    return null
+  }
+}
+
+function classifyLocalBranchConflict(
+  candidate: string,
+  currentBranch: string,
+  otherFoldedRefs: readonly string[]
+): 'none' | 'exact-or-descendant' | 'parent' {
+  if (candidate === currentBranch) {
+    return 'none'
+  }
+  const foldedCandidate = foldGitRefNameCase(`refs/heads/${candidate}`)
+  for (const foldedExisting of otherFoldedRefs) {
+    if (foldedCandidate.startsWith(`${foldedExisting}/`)) {
+      return 'parent'
+    }
+    if (foldedExisting === foldedCandidate || foldedExisting.startsWith(`${foldedCandidate}/`)) {
+      return 'exact-or-descendant'
+    }
+  }
+  return 'none'
+}
+
+/** Apply compute to suffixed leaves (-2, -3, …), excluding currentBranch from collisions and rejecting blocked parent hierarchies. */
 export async function resolveUniqueBranchName(
   exec: GitExec,
   leaf: string,
@@ -48,6 +78,23 @@ export async function resolveUniqueBranchName(
   currentBranch: string,
   maxAttempts = 100
 ): Promise<string | null> {
+  const existingRefs = await listLocalBranchRefs(exec)
+  if (existingRefs !== null) {
+    const currentRef = `refs/heads/${currentBranch}`
+    const otherFoldedRefs = existingRefs.filter((ref) => ref !== currentRef).map(foldGitRefNameCase)
+    for (let suffix = 1; suffix <= maxAttempts; suffix += 1) {
+      const candidate = compute(suffix === 1 ? leaf : `${leaf}-${suffix}`)
+      const conflict = classifyLocalBranchConflict(candidate, currentBranch, otherFoldedRefs)
+      if (conflict === 'none') {
+        return candidate
+      }
+      if (conflict === 'parent') {
+        return null
+      }
+    }
+    return null
+  }
+
   const isAvailable = async (candidate: string): Promise<boolean> =>
     candidate === currentBranch || !(await localBranchExists(exec, candidate))
 
