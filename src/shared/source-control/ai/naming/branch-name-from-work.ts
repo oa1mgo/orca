@@ -35,12 +35,18 @@ function capLastSegmentWords(segment: string, maxWords: number): string {
   if (limit === 0) {
     return ''
   }
-  const words = segment.split('-').filter(Boolean)
-  if (words.length <= limit) {
-    return segment
+  let count = 0
+  let cutoff = segment.length
+  for (const match of segment.matchAll(/[^-_.]+/g)) {
+    count += 1
+    if (count === limit) {
+      cutoff = match.index + match[0].length
+    } else if (count > limit) {
+      // Re-sanitize after truncation so a cut boundary cannot leave a trailing dot or hyphen.
+      return sanitizeBranchNameSegment(segment.slice(0, cutoff))
+    }
   }
-  // Re-sanitize after truncation so a cut boundary cannot leave a trailing dot or hyphen.
-  return sanitizeBranchNameSegment(words.slice(0, limit).join('-'))
+  return segment
 }
 
 /**
@@ -97,6 +103,9 @@ export function stripConfiguredBranchPrefix(
     return slug
   }
   const slugSegments = slug.split('/').filter(Boolean)
+  if (slugSegments.length === 0) {
+    return ''
+  }
   const lowerPrefixSegments = prefixSegments.map((segment) => segment.toLowerCase())
   if (
     slugSegments.length >= lowerPrefixSegments.length &&
@@ -104,22 +113,25 @@ export function stripConfiguredBranchPrefix(
   ) {
     return slugSegments.slice(lowerPrefixSegments.length).join('/')
   }
+  const joinedLowerPrefix = lowerPrefixSegments.join('-')
+  const flatCandidates = new Set(
+    [
+      joinedLowerPrefix,
+      joinedLowerPrefix.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+    ].filter(Boolean)
+  )
+  const firstSegment = slugSegments[0]
+  const lowerFirst = firstSegment.toLowerCase()
+  // Strip an exact flattened prefix segment (e.g. `org-team/fix/login` for prefix `org/team`) while keeping partial matches like `org-team-extra/fix/login`.
+  if (flatCandidates.has(lowerFirst)) {
+    return slugSegments.slice(1).join('/')
+  }
   if (slugSegments.length !== 1) {
     return slug
   }
-  const singleSlug = slugSegments[0]
-  const lowerSlug = singleSlug.toLowerCase()
-  const joinedLowerPrefix = lowerPrefixSegments.join('-')
-  const asciiSlugPrefix = joinedLowerPrefix.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-  const flatCandidates = new Set(
-    [joinedLowerPrefix, asciiSlugPrefix].filter((candidate) => candidate.length > 0)
-  )
   for (const candidate of flatCandidates) {
-    if (lowerSlug === candidate) {
-      return ''
-    }
-    if (lowerSlug.startsWith(`${candidate}-`)) {
-      const remainder = sanitizeBranchNameSegment(singleSlug.slice(candidate.length + 1))
+    if (lowerFirst.startsWith(`${candidate}-`)) {
+      const remainder = sanitizeBranchNameSegment(firstSegment.slice(candidate.length + 1))
       if (!remainder) {
         return ''
       }

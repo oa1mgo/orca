@@ -97,6 +97,42 @@ describe('branch auto-rename pipeline with real Git', () => {
     )
   })
 
+  it('deduplicates flattened multi-segment prefixes without losing partial prefix matches', async () => {
+    const flattenedRepo = await createRepo('dolphin')
+    const flattenedRenamed = await renameBranchFromAiOutput(
+      flattenedRepo.exec,
+      'org-team/fix/login',
+      'dolphin',
+      { branchPrefix: 'custom', branchPrefixCustom: 'org/team' }
+    )
+    expect(flattenedRenamed).toBe('org/team/fix/login')
+    expect((await flattenedRepo.exec(['symbolic-ref', 'HEAD'])).stdout.trim()).toBe(
+      'refs/heads/org/team/fix/login'
+    )
+
+    const partialMatchRepo = await createRepo('orca')
+    const partialRenamed = await renameBranchFromAiOutput(
+      partialMatchRepo.exec,
+      'org-team-extra/fix/login',
+      'orca',
+      { branchPrefix: 'custom', branchPrefixCustom: 'org/team' }
+    )
+    expect(partialRenamed).toBe('org/team/org-team-extra/fix/login')
+    expect((await partialMatchRepo.exec(['symbolic-ref', 'HEAD'])).stdout.trim()).toBe(
+      'refs/heads/org/team/org-team-extra/fix/login'
+    )
+
+    const prefixOnlyRepo = await createRepo('dolphin')
+    const prefixOnly = await renameBranchFromAiOutput(prefixOnlyRepo.exec, 'org-team', 'dolphin', {
+      branchPrefix: 'custom',
+      branchPrefixCustom: 'org/team'
+    })
+    expect(prefixOnly).toBeNull()
+    expect((await prefixOnlyRepo.exec(['symbolic-ref', 'HEAD'])).stdout.trim()).toBe(
+      'refs/heads/dolphin'
+    )
+  })
+
   it('suffixes exact and descendant slash-hierarchy collisions so git branch -m succeeds', async () => {
     const exactRepo = await createRepo('dolphin')
     await exactRepo.exec(['branch', 'fix/123-login-redirect'])

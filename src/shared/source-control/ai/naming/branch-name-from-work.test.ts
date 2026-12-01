@@ -26,8 +26,13 @@ describe('sanitizeBranchSlug', () => {
       'team/fix/123-login-redirect-after'
     )
     expect(sanitizeBranchSlug('add-oauth-token-refresh-for-mobile')).toBe('add-oauth-token-refresh')
-    expect(sanitizeBranchSlug('fix/a-b-c-d.lock-extra')).toBe('fix/a-b-c-d-lock')
+    expect(sanitizeBranchSlug('fix/a-b-c.lock-extra')).toBe('fix/a-b-c-lock')
     expect(sanitizeBranchSlug('fix/a-b-c-d.-extra')).toBe('fix/a-b-c-d')
+    expect(sanitizeBranchSlug('feat/a_b_c_d')).toBe('feat/a_b_c_d')
+    expect(sanitizeBranchSlug('feat/a_b_c_d_e')).toBe('feat/a_b_c_d')
+    expect(sanitizeBranchSlug('feat/a.b.c.d.e')).toBe('feat/a.b.c.d')
+    expect(sanitizeBranchSlug('feat/v1.2_oauth-token-refresh')).toBe('feat/v1.2_oauth-token')
+    expect(sanitizeBranchSlug('a.b.c.d.e/x_y_z_w_v')).toBe('a.b.c.d.e/x_y_z_w')
   })
 
   it('sanitizes unsafe git ref sequences per segment', () => {
@@ -56,6 +61,8 @@ describe('sanitizeBranchSlug', () => {
     expect(sanitizeBranchSlug('aux/nul.txt', 4, 'win32')).toBe('_aux/_nul.txt')
     expect(sanitizeBranchSlug('aux/nul.txt', 4, 'linux')).toBe('aux/nul.txt')
     expect(sanitizeBranchSlug('fix/con-extra', 1, 'win32')).toBe('fix/_con')
+    expect(sanitizeBranchSlug('fix/con_extra', 1, 'win32')).toBe('fix/_con')
+    expect(sanitizeBranchSlug('fix/con.extra', 1, 'win32')).toBe('fix/_con')
   })
 })
 
@@ -76,11 +83,18 @@ describe('stripConfiguredBranchPrefix', () => {
       'fix/123-login-redirect'
     )
     expect(stripConfiguredBranchPrefix('john.doe/fix/123-login', 'John.Doe')).toBe('fix/123-login')
+    expect(stripConfiguredBranchPrefix('org-team/fix/login', 'org/team')).toBe('fix/login')
+    expect(stripConfiguredBranchPrefix('ORG-TEAM/fix/login', 'org/team')).toBe('fix/login')
+    expect(stripConfiguredBranchPrefix('org-team-extra/fix/login', 'org/team')).toBe(
+      'org-team-extra/fix/login'
+    )
+    expect(stripConfiguredBranchPrefix('john-doe/fix/login', 'John.Doe')).toBe('fix/login')
   })
 
   it('returns empty for prefix-only output and preserves legacy single-segment hyphen stripping', () => {
     expect(stripConfiguredBranchPrefix('tmchow', 'tmchow')).toBe('')
     expect(stripConfiguredBranchPrefix('org/team', 'org/team')).toBe('')
+    expect(stripConfiguredBranchPrefix('org-team', 'org/team')).toBe('')
     expect(stripConfiguredBranchPrefix('tmchow-worktree-spinner', 'tmchow')).toBe(
       'worktree-spinner'
     )
